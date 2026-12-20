@@ -19,6 +19,7 @@ import math
 import os
 import sys
 from datetime import date
+from xml.sax.saxutils import escape
 
 try:
     from reportlab.lib.colors import HexColor, black, white
@@ -221,6 +222,17 @@ def estilos():
     }
 
 
+# Estilos de célula de tabela. As células precisam ser Paragraph para o
+# reportlab quebrar o texto dentro da coluna; texto simples transborda
+# da célula e invade a coluna vizinha.
+ESTILO_CELULA = ParagraphStyle(
+    "celula_tabela", parent=getSampleStyleSheet()["Normal"],
+    fontName="Helvetica", fontSize=9, leading=11, textColor=TEXTO)
+ESTILO_CELULA_CABECALHO = ParagraphStyle(
+    "celula_tabela_cabecalho", parent=getSampleStyleSheet()["Normal"],
+    fontName="Helvetica-Bold", fontSize=9, leading=11, textColor=white)
+
+
 def estilo_tabela(extra=None, pad=5):
     comandos = [
         ("BACKGROUND", (0, 0), (-1, 0), AZUL_MARINHO),
@@ -244,7 +256,20 @@ def estilo_tabela(extra=None, pad=5):
 
 
 def tabela(dados, larguras, extra=None, pad=5):
-    tabela_obj = Table(dados, colWidths=larguras, repeatRows=1)
+    """Monta uma tabela com o texto das células quebrado dentro da coluna.
+
+    Texto simples não é quebrado pelo reportlab: ele transborda da célula
+    e invade a coluna vizinha. Por isso cada célula vira um Paragraph,
+    com escape de caracteres especiais para o analisador XML.
+    """
+    linhas = []
+    for i, linha in enumerate(dados):
+        estilo = ESTILO_CELULA_CABECALHO if i == 0 else ESTILO_CELULA
+        linhas.append([
+            c if isinstance(c, Paragraph) else Paragraph(escape(str(c)), estilo)
+            for c in linha
+        ])
+    tabela_obj = Table(linhas, colWidths=larguras, repeatRows=1)
     tabela_obj.setStyle(estilo_tabela(extra, pad))
     return tabela_obj
 
@@ -499,7 +524,7 @@ def gerar_relatorio(dados, caminho_saida):
                 str(c.get("listed_date", "")),
                 f"{c.get('distance_km', '')} km",
             ])
-        elementos.append(tabela(linhas, [170, 80, 55, 70, 55, 40]))
+        elementos.append(tabela(linhas, [160, 80, 55, 70, 65, 40]))
         elementos.append(Spacer(1, 0.08 * inch))
         elementos.append(Paragraph(
             f"Valor estimado: {brl(dados.get('estimated_value', 0))}  |  "
